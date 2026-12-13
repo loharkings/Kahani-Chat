@@ -69,7 +69,7 @@ private data class OnboardingSlide(
 
 @Composable
 fun AuthOnboardingScreen(
-    firebaseConfigured: Boolean = true,
+    firebaseInitError: String? = null,
     onAgeConfirmedAndSignedIn: (ageConfirmed: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,12 +80,8 @@ fun AuthOnboardingScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var ageConfirmed by remember { mutableStateOf(false) }
-    var errorMessage by remember(firebaseConfigured) {
-        mutableStateOf(
-            if (!firebaseConfigured) {
-                "Firebase configuration (app/google-services.json) is missing in this APK build. Add app/google-services.json to the repository and rebuild to enable Google Sign-In."
-            } else null
-        )
+    var errorMessage by remember(firebaseInitError) {
+        mutableStateOf(firebaseInitError)
     }
 
     val slides = remember {
@@ -311,8 +307,8 @@ fun AuthOnboardingScreen(
 
                     Button(
                         onClick = {
-                            if (!firebaseConfigured) {
-                                errorMessage = "Firebase configuration (app/google-services.json) is missing in this APK build. Add app/google-services.json to the repository and rebuild."
+                            if (!firebaseInitError.isNullOrBlank()) {
+                                errorMessage = firebaseInitError
                                 return@Button
                             }
                             if (!ageConfirmed) {

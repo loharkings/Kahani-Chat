@@ -72,7 +72,8 @@ import com.example.data.KahaaniRepository
 import com.example.data.StarterStories
 import com.example.data.attemptAutoSignIn
 import com.example.data.signOutUser
-import com.example.firebase.ensureFirebaseInitialized
+import com.example.firebase.FirebaseInitStatus
+import com.example.firebase.checkFirebaseStatus
 import com.example.model.UiState
 import com.example.ui.screens.AuthOnboardingScreen
 import com.example.ui.screens.ChatPlayerScreen
@@ -115,9 +116,21 @@ fun KahaaniApp() {
     val credentialManager = remember(context) {
         runCatching { CredentialManager.create(context) }.getOrNull()
     }
-    val firebaseReady = remember(context) { ensureFirebaseInitialized(context) }
-    val firebaseAuth = remember(firebaseReady) {
-        if (firebaseReady) runCatching { Firebase.auth }.getOrNull() else null
+    val firebaseStatus = remember(context) { checkFirebaseStatus(context) }
+    var firebaseAuthError by remember(firebaseStatus) {
+        mutableStateOf((firebaseStatus as? FirebaseInitStatus.Unavailable)?.reason)
+    }
+    val firebaseAuth = remember(firebaseStatus) {
+        if (firebaseStatus is FirebaseInitStatus.Ready) {
+            try {
+                Firebase.auth
+            } catch (t: Throwable) {
+                firebaseAuthError = "Firebase Auth initialization failed: ${t.localizedMessage ?: t::class.java.simpleName}"
+                null
+            }
+        } else {
+            null
+        }
     }
 
     var currentUser by remember(firebaseAuth) { mutableStateOf<FirebaseUser?>(firebaseAuth?.currentUser) }
@@ -151,7 +164,7 @@ fun KahaaniApp() {
     if (user == null || firebaseAuth == null) {
         KahaaniChatTheme(themeMode = "dark") {
             AuthOnboardingScreen(
-                firebaseConfigured = firebaseAuth != null,
+                firebaseInitError = firebaseAuthError,
                 onAgeConfirmedAndSignedIn = { confirmed ->
                     ageConfirmedPending = confirmed
                     currentUser = firebaseAuth?.currentUser

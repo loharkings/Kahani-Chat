@@ -15,6 +15,11 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+sealed interface FirebaseInitStatus {
+    data object Ready : FirebaseInitStatus
+    data class Unavailable(val reason: String) : FirebaseInitStatus
+}
+
 fun ensureFirebaseInitialized(context: Context): Boolean {
     val appContext = context.applicationContext ?: context
     return runCatching {
@@ -22,6 +27,29 @@ fun ensureFirebaseInitialized(context: Context): Boolean {
     }.onFailure { err ->
         Log.e(TAG, "FirebaseApp initialization check failed", err)
     }.getOrDefault(false)
+}
+
+fun checkFirebaseStatus(context: Context): FirebaseInitStatus {
+    val appContext = context.applicationContext ?: context
+    return try {
+        val alreadyInitialized = FirebaseApp.getApps(appContext).isNotEmpty()
+        if (!alreadyInitialized) {
+            val options = com.google.firebase.FirebaseOptions.fromResource(appContext)
+            if (options == null) {
+                return FirebaseInitStatus.Unavailable(
+                    "Firebase configuration (app/google-services.json) is missing in this APK build. Rebuild the APK from the updated project root."
+                )
+            }
+            val app = FirebaseApp.initializeApp(appContext, options)
+            if (app == null) {
+                return FirebaseInitStatus.Unavailable("FirebaseApp failed to initialize from bundled options.")
+            }
+        }
+        FirebaseInitStatus.Ready
+    } catch (t: Throwable) {
+        Log.e(TAG, "FirebaseApp initialization failed", t)
+        FirebaseInitStatus.Unavailable("Firebase initialization error: ${t.localizedMessage ?: t::class.java.simpleName}")
+    }
 }
 
 fun configureAppCheck(context: Context, intent: Intent?) {
